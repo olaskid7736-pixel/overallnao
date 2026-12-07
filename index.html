@@ -3,52 +3,94 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Overallnao | Tools</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overallnao | Login</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     body {
       font-family: Arial, sans-serif;
       background: #f4f6fa;
-      margin: 0;
-      padding: 40px 20px;
-      color: #222;
-    }
-    .container {
-      max-width: 1000px;
-      margin: auto;
-    }
-    h1 { margin-bottom: 8px; }
-    .subtitle { color: #666; margin-bottom: 30px; }
-    .tools {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 20px;
+      place-items: center;
+      min-height: 100vh;
+      margin: 0;
     }
-    .tool {
+    .box {
       background: white;
-      padding: 24px;
-      border-radius: 12px;
-      text-decoration: none;
-      color: #222;
-      box-shadow: 0 3px 12px #0000000d;
-      border: 1px solid #e5e7eb;
+      padding: 30px;
+      border-radius: 14px;
+      width: min(340px, 85%);
+      box-shadow: 0 4px 20px #0001;
     }
-    .tool:hover { border-color: #2563eb; }
-    .tool h2 { margin-top: 0; font-size: 19px; }
-    .tool p { color: #666; font-size: 14px; }
+    input, button {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 13px;
+      margin-top: 12px;
+      border-radius: 7px;
+      font-size: 15px;
+    }
+    input { border: 1px solid #ccc; }
+    button {
+      border: 0;
+      background: #2563eb;
+      color: white;
+      cursor: pointer;
+    }
+    #dashboard { display: none; }
+    #message { color: #b91c1c; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>Overallnao</h1>
-    <p class="subtitle">Your online tools directory</p>
-
-    <div class="tools">
-      <a href="/overallnao/er-cr-check/" class="tool">
-  <h2>ER-CR Check</h2>
-  <p>Open the NIN ER-CR checking tool.</p>
-    </a>
-    </div>
+  <div class="box" id="login">
+    <h2>Overallnao</h2>
+    <p>Sign in to access your tools.</p>
+    <input id="email" type="email" placeholder="Email address">
+    <input id="password" type="password" placeholder="Password">
+    <button onclick="signIn()">Login</button>
+    <p id="message"></p>
   </div>
+
+  <div class="box" id="dashboard">
+    <h2>Overallnao Tools</h2>
+    <p>Welcome!</p>
+    <a href="./er-cr-check/">ER-CR Check</a>
+    <button onclick="signOut()">Sign out</button>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://lrwuiugcnxxruwpddrma.supabase.co/rest/v1/";
+    const SUPABASE_KEY = "sb_publishable_4XokKH8p5kH5KCMp8PyhSg_puwfzms1";
+
+    const db = window.supabase.createClient(
+      SUPABASE_URL, SUPABASE_KEY
+    );
+
+    async function showPage() {
+      const { data } = await db.auth.getSession();
+      document.getElementById("login").style.display =
+        data.session ? "none" : "block";
+      document.getElementById("dashboard").style.display =
+        data.session ? "block" : "none";
+    }
+
+    async function signIn() {
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+      const { error } = await db.auth.signInWithPassword({
+        email, password
+      });
+      document.getElementById("message").textContent =
+        error ? error.message : "";
+      if (!error) showPage();
+    }
+
+    async function signOut() {
+      await db.auth.signOut();
+      showPage();
+    }
+
+    showPage();
+  </script>
 </body>
 </html>
