@@ -1,0 +1,406 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PIN MC</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    font-family: Arial, sans-serif;
+    max-width: 850px;
+    margin: 35px auto;
+    padding: 20px;
+    background: #f5f6f8;
+    color: #222;
+}
+
+.container {
+    background: white;
+    padding: 25px;
+    border-radius: 10px;
+    box-shadow: 0 2px 12px #00000012;
+}
+
+h2 { margin-top: 0; }
+
+.row {
+    display: flex;
+    gap: 15px;
+}
+
+.col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+label {
+    margin-bottom: 8px;
+    font-weight: bold;
+}
+
+input {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 15px;
+}
+
+button {
+    padding: 12px 20px;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 15px;
+}
+
+#sendBtn {
+    margin-top: 20px;
+    background: #1769aa;
+    color: white;
+    width: 100%;
+}
+
+button:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+.panel {
+    padding-top: 18px;
+}
+
+pre {
+    background: #f1f2f4;
+    border-radius: 6px;
+    padding: 15px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    min-height: 80px;
+    font-size: 13px;
+}
+
+.status {
+    margin: 12px 0;
+    font-weight: bold;
+}
+
+.note {
+    color: #666;
+    font-size: 12px;
+    margin-top: 6px;
+}
+
+.back-link {
+    display: inline-flex;
+    margin-bottom: 20px;
+    color: #1769aa;
+    text-decoration: none;
+    font-weight: bold;
+    font-size: 14px;
+}
+
+.back-link:hover {
+    color: #0d4777;
+    text-decoration: underline;
+}
+
+#authCheck {
+    text-align: center;
+    padding: 40px;
+}
+
+@media(max-width: 600px) {
+    .row { flex-direction: column; }
+    body { margin: 10px auto; padding: 10px; }
+}
+</style>
+</head>
+
+<body>
+
+<div id="authCheck">
+    Checking login...
+</div>
+
+<div id="appContent" style="display:none;">
+
+<div class="container">
+
+<a href="../" class="back-link" title="Back to Overallnao Tools">
+    ← Back to Overallnao Tools
+</a>
+
+<h2>PIN MC</h2>
+<p>Enter your PIN and bearer token to submit a verification request.</p>
+
+<form id="requestForm">
+
+<div class="row">
+
+    <div class="col">
+        <label for="pin">Input</label>
+        <input
+            id="pin"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="Enter 11-digit PIN"
+            maxlength="11"
+            pattern="[0-9]{11}"
+            required
+        >
+        <div class="note">
+            Compulsory · Numbers only · Exactly 11 digits
+        </div>
+    </div>
+
+    <div class="col">
+        <label for="br">br</label>
+        <input
+            id="br"
+            type="password"
+            autocomplete="off"
+            placeholder="Enter bearer token"
+            required
+        >
+        <div class="note">
+            Bearer token is hidden while typing.
+        </div>
+    </div>
+
+</div>
+
+<button id="sendBtn" type="submit">Send Request</button>
+
+</form>
+
+<div id="response" class="panel">
+    <div class="status" id="status">
+        Waiting for request...
+    </div>
+
+    <pre id="responseBody">The API response will appear here.</pre>
+</div>
+
+</div>
+</div>
+
+<script>
+// ======================================
+// SUPABASE CONFIGURATION
+// ======================================
+
+const SUPABASE_URL = "https://lrwuiugcnxxruwpddrma.supabase.co";
+const SUPABASE_KEY = "sb_publishable_4XokKH8p5kH5KCMp8PyhSg_puwfzms1";
+
+const db = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+);
+
+// ======================================
+// LOGIN CHECK
+// ======================================
+
+async function checkLogin() {
+    try {
+        const { data, error } = await db.auth.getSession();
+
+        if (error || !data.session) {
+            window.location.replace("../");
+            return;
+        }
+
+        document.getElementById("authCheck").style.display = "none";
+        document.getElementById("appContent").style.display = "block";
+
+    } catch (error) {
+        document.getElementById("authCheck").textContent =
+            "Unable to verify login. Please refresh the page.";
+    }
+}
+
+checkLogin();
+
+// Redirect if the user signs out while on this page.
+db.auth.onAuthStateChange((event) => {
+    if (event === "SIGNED_OUT") {
+        window.location.replace("../");
+    }
+});
+
+// ======================================
+// API CONFIGURATION
+// ======================================
+
+const API_URL =
+    "https://nimcselfserviceapi.verxid.site/users/er-cr-check";
+
+const PREFIX = "NIMCSELF_SERVICE";
+
+// Use a newly rotated signing suffix.
+// Keep the replacement on a backend, not in public JavaScript.
+const SUFFIX = "PASTE_YOUR_ROTATED_SIGNING_SUFFIX_HERE";
+
+// ======================================
+// PIN INPUT VALIDATION
+// ======================================
+
+document.getElementById("pin").addEventListener("input", function() {
+    this.value = this.value.replace(/\D/g, "").slice(0, 11);
+});
+
+// ======================================
+// TIMESTAMP GENERATION
+// ======================================
+
+function generateTimestamp() {
+    const now = new Date();
+
+    const yyyy = now.getUTCFullYear();
+    const dd = String(now.getUTCDate()).padStart(2, "0");
+    const MM = String(now.getUTCMonth() + 1).padStart(2, "0");
+    const HH = String(now.getUTCHours()).padStart(2, "0");
+    const mm = String(now.getUTCMinutes()).padStart(2, "0");
+
+    return `${yyyy}${dd}${MM}${HH}${mm}`;
+}
+
+// ======================================
+// SHA-256 SIGNATURE
+// ======================================
+
+async function generateSignature(input) {
+    if (!window.crypto || !window.crypto.subtle) {
+        throw new Error(
+            "Web Crypto is unavailable. Open this page through HTTPS."
+        );
+    }
+
+    const encoded = new TextEncoder().encode(input);
+
+    const hashBuffer = await crypto.subtle.digest(
+        "SHA-256",
+        encoded
+    );
+
+    return Array.from(new Uint8Array(hashBuffer))
+        .map(byte => byte.toString(16).padStart(2, "0"))
+        .join("");
+}
+
+// ======================================
+// SEND REQUEST
+// ======================================
+
+document.getElementById("requestForm").addEventListener(
+    "submit",
+    async function(event) {
+
+    event.preventDefault();
+
+    const pin = document.getElementById("pin").value;
+    const bearer = document.getElementById("br").value.trim();
+
+    const sendBtn = document.getElementById("sendBtn");
+    const status = document.getElementById("status");
+    const responseBody = document.getElementById("responseBody");
+
+    if (!/^\d{11}$/.test(pin)) {
+        alert("PIN must contain exactly 11 digits.");
+        return;
+    }
+
+    if (!bearer) {
+        alert("Bearer token is required.");
+        return;
+    }
+
+    sendBtn.disabled = true;
+    sendBtn.textContent = "Sending...";
+    status.textContent = "Generating signature and sending request...";
+    responseBody.textContent = "";
+
+    try {
+
+        const method = "post";
+
+        const rawBody = JSON.stringify({ pin: pin });
+
+        const normalizedBody = JSON.stringify(
+            JSON.parse(rawBody)
+        );
+
+        const timestamp = generateTimestamp();
+
+        const signatureInput =
+            PREFIX +
+            method +
+            normalizedBody +
+            SUFFIX +
+            timestamp;
+
+        const signature = await generateSignature(signatureInput);
+
+        const response = await fetch(API_URL, {
+            method: "POST",
+
+            headers: {
+                "Accept": "*/*",
+                "Content-Type": "application/json; charset=utf-8",
+                "Authorization": "Bearer " + bearer,
+                "X-Signature": signature
+            },
+
+            body: normalizedBody
+        });
+
+        const responseText = await response.text();
+
+        let formattedResponse;
+
+        try {
+            formattedResponse = JSON.stringify(
+                JSON.parse(responseText),
+                null,
+                2
+            );
+        } catch {
+            formattedResponse = responseText;
+        }
+
+        status.textContent =
+            "HTTP Status: " + response.status +
+            " " + response.statusText;
+
+        responseBody.textContent =
+            formattedResponse || "(Empty response)";
+
+    } catch (error) {
+
+        status.textContent = "Request Error";
+
+        responseBody.textContent =
+            error.message +
+            "\n\nCheck your internet connection and API availability.";
+
+    } finally {
+
+        sendBtn.disabled = false;
+        sendBtn.textContent = "Send Request";
+
+    }
+
+});
+</script>
+
+</body>
+</html>
