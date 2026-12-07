@@ -1,1 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NIN SME</title>
 
+<style>
+* { box-sizing: border-box; }
+
+body {
+    font-family: Arial, sans-serif;
+    max-width: 850px;
+    margin: 35px auto;
+    padding: 20px;
+    background: #f5f6f8;
+    color: #222;
+}
+
+.container {
+    background: white;
+    padding: 25px;
+    border-radius: 10px;
+    box-shadow: 0 2px 12px #00000012;
+}
+
+h2 { margin-top: 0; }
+
+.row {
+    display: flex;
+    gap: 15px;
+}
+
+.col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+label {
+    margin-bottom: 8px;
+    font-weight: bold;
+}
+
+input {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 15px;
+}
+
+button {
+    padding: 12px 20px;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 15px;
+}
+
+#sendBtn {
+    margin-top: 20px;
+    background: #1769aa;
+    color: white;
+    width: 100%;
+}
+
+button:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+.tabs {
+    display: flex;
+    gap: 8px;
+    margin-top: 25px;
+    border-bottom: 1px solid #ddd;
+}
+
+.tab {
+    background: transparent;
+    border-radius: 0;
+    padding: 12px 18px;
+}
+
+.tab.active {
+    color: #1769aa;
+    border-bottom: 3px solid #1769aa;
+    font-weight: bold;
+}
+
+.panel {
+    display: none;
+    padding-top: 18px;
+}
+
+.panel.active { display: block; }
+
+pre {
+    background: #f1f2f4;
+    border-radius: 6px;
+    padding: 15px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    min-height: 80px;
+    font-size: 13px;
+}
+
+.status {
+    margin: 12px 0;
+    font-weight: bold;
+}
+
+.note {
+    color: #666;
+    font-size: 12px;
+    margin-top: 6px;
+}
+
+@media(max-width: 600px) {
+    .row { flex-direction: column; }
+    body { margin: 10px auto; padding: 10px; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>NIN SME</h2>
+<p>Enter your NIN and bearer token to submit a verification request.</p>
+
+<form id="requestForm">
+
+<div class="row">
+
+    <div class="col">
+        <label for="nin">Input</label>
+        <input
+            id="nin"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="Enter 11-digit NIN"
+            maxlength="11"
+            pattern="[0-9]{11}"
+            required
+        >
+        <div class="note">Compulsory · Numbers only · Exactly 11 digits</div>
+    </div>
+
+    <div class="col">
+        <label for="br">br</label>
+        <input
+            id="br"
+            type="text"
+            autocomplete="off"
+            placeholder="Enter bearer token"
+            required
+        >
+        <div class="note">Bearer token is hidden while typing.</div>
+    </div>
+
+</div>
+
+<button id="sendBtn" type="submit">Send Request</button>
+
+</form>
+
+<div class="tabs">
+    <button class="tab active" data-tab="response">Response</button>
+    <button class="tab" data-tab="details">Request Details</button>
+</div>
+
+<div id="response" class="panel active">
+    <div class="status" id="status">Waiting for request...</div>
+    <pre id="responseBody">The API response will appear here.</pre>
+</div>
+
+<div id="details" class="panel">
+    <h4>Generated Request Details</h4>
+    <pre id="requestDetails">No request sent yet.</pre>
+</div>
+
+</div>
+
+<script>
+const API_URL =
+    "https://nimcselfserviceapi.verxid.site/users/er-cr-check";
+
+const PREFIX = "NIMCSELF_SERVICE";
+const SUFFIX = "76SJHDYHR64G6RY6EEBUGYRE7W7TWE7Y";
+
+// NIN input: digits only, maximum 11
+document.getElementById("nin").addEventListener("input", function() {
+    this.value = this.value.replace(/\D/g, "").slice(0, 11);
+});
+
+// Tabs
+document.querySelectorAll(".tab").forEach(button => {
+    button.addEventListener("click", function() {
+        document.querySelectorAll(".tab").forEach(tab =>
+            tab.classList.remove("active")
+        );
+
+        document.querySelectorAll(".panel").forEach(panel =>
+            panel.classList.remove("active")
+        );
+
+        this.classList.add("active");
+        document.getElementById(this.dataset.tab).classList.add("active");
+    });
+});
+
+// Generate timestamp exactly like the supplied Postman script
+function generateTimestamp() {
+    const now = new Date();
+
+    const yyyy = now.getUTCFullYear();
+    const dd = String(now.getUTCDate()).padStart(2, "0");
+    const MM = String(now.getUTCMonth() + 1).padStart(2, "0");
+    const HH = String(now.getUTCHours()).padStart(2, "0");
+    const mm = String(now.getUTCMinutes()).padStart(2, "0");
+
+    return `${yyyy}${dd}${MM}${HH}${mm}`;
+}
+
+// SHA-256 using browser Web Crypto
+async function generateSignature(input) {
+    if (!window.crypto || !window.crypto.subtle) {
+        throw new Error(
+            "Web Crypto is unavailable. Open this page through HTTPS or localhost."
+        );
+    }
+
+    const encoded = new TextEncoder().encode(input);
+
+    const hashBuffer = await crypto.subtle.digest(
+        "SHA-256",
+        encoded
+    );
+
+    return Array.from(new Uint8Array(hashBuffer))
+        .map(byte => byte.toString(16).padStart(2, "0"))
+        .join("");
+}
+
+// Submit request
+document.getElementById("requestForm").addEventListener(
+    "submit",
+    async function(event) {
+
+    event.preventDefault();
+
+    const nin = document.getElementById("nin").value;
+    const bearer = document.getElementById("br").value.trim();
+
+    const sendBtn = document.getElementById("sendBtn");
+    const status = document.getElementById("status");
+    const responseBody = document.getElementById("responseBody");
+    const requestDetails = document.getElementById("requestDetails");
+
+    if (!/^\d{11}$/.test(nin)) {
+        alert("NIN must contain exactly 11 digits.");
+        return;
+    }
+
+    if (!bearer) {
+        alert("Bearer token is required.");
+        return;
+    }
+
+    sendBtn.disabled = true;
+    sendBtn.textContent = "Sending...";
+    status.textContent = "Generating signature and sending request...";
+    responseBody.textContent = "";
+
+    try {
+
+        // Request method
+        const method = "post";
+
+        // Construct and normalize request body
+        const rawBody = JSON.stringify({ nin: nin });
+
+        const normalizedBody = JSON.stringify(
+            JSON.parse(rawBody)
+        );
+
+        // Generate UTC timestamp
+        const timestamp = generateTimestamp();
+
+        // Build signature input exactly as supplied
+        const signatureInput =
+            PREFIX +
+            method +
+            normalizedBody +
+            SUFFIX +
+            timestamp;
+
+        // Generate SHA-256 signature
+        const signature = await generateSignature(signatureInput);
+
+        // Send API request
+        const response = await fetch(API_URL, {
+            method: "POST",
+
+            headers: {
+                "Accept": "*/*",
+                "Content-Type": "application/json; charset=utf-8",
+                "Authorization": "Bearer " + bearer,
+                "X-Signature": signature
+            },
+
+            body: normalizedBody
+        });
+
+        const responseText = await response.text();
+
+        let formattedResponse;
+
+        try {
+            formattedResponse = JSON.stringify(
+                JSON.parse(responseText),
+                null,
+                2
+            );
+        } catch {
+            formattedResponse = responseText;
+        }
+
+        status.textContent =
+            "HTTP Status: " + response.status +
+            " " + response.statusText;
+
+        responseBody.textContent =
+            formattedResponse || "(Empty response)";
+
+        requestDetails.textContent =
+            "URL: " + API_URL +
+            "\nMethod: POST" +
+            "\nBody: " + normalizedBody +
+            "\nUTC Timestamp: " + timestamp +
+            "\nX-Signature: " + signature;
+
+    } catch (error) {
+
+        status.textContent = "Request Error";
+
+        responseBody.textContent =
+            error.message +
+            "\n\nIf this is a browser network error, check whether the API allows CORS requests from this page.";
+
+    } finally {
+
+        sendBtn.disabled = false;
+        sendBtn.textContent = "Send Request";
+
+    }
+
+});
+</script>
+
+</body>
+</html>
