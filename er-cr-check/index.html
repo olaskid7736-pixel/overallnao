@@ -1,9 +1,12 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PIN SME</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
 * { box-sizing: border-box; }
@@ -70,31 +73,9 @@ button:disabled {
     cursor: not-allowed;
 }
 
-.tabs {
-    display: flex;
-    gap: 8px;
-    margin-top: 25px;
-    border-bottom: 1px solid #ddd;
-}
-
-.tab {
-    background: transparent;
-    border-radius: 0;
-    padding: 12px 18px;
-}
-
-.tab.active {
-    color: #1769aa;
-    border-bottom: 3px solid #1769aa;
-    font-weight: bold;
-}
-
 .panel {
-    display: none;
     padding-top: 18px;
 }
-
-.panel.active { display: block; }
 
 pre {
     background: #f1f2f4;
@@ -116,7 +97,7 @@ pre {
     font-size: 12px;
     margin-top: 6px;
 }
-    
+
 .back-link {
     display: inline-flex;
     margin-bottom: 20px;
@@ -130,6 +111,12 @@ pre {
     color: #0d4777;
     text-decoration: underline;
 }
+
+#authCheck {
+    text-align: center;
+    padding: 40px;
+}
+
 @media(max-width: 600px) {
     .row { flex-direction: column; }
     body { margin: 10px auto; padding: 10px; }
@@ -139,8 +126,15 @@ pre {
 
 <body>
 
+<div id="authCheck">
+    Checking login...
+</div>
+
+<div id="appContent" style="display:none;">
+
 <div class="container">
-    <a href="../" class="back-link" title="Back to Overallnao Tools">
+
+<a href="../" class="back-link" title="Back to Overallnao Tools">
     ← Back to Overallnao Tools
 </a>
 
@@ -163,19 +157,23 @@ pre {
             pattern="[0-9]{11}"
             required
         >
-        <div class="note">Compulsory · Numbers only · Exactly 11 digits</div>
+        <div class="note">
+            Compulsory · Numbers only · Exactly 11 digits
+        </div>
     </div>
 
     <div class="col">
         <label for="br">br</label>
         <input
             id="br"
-            type="text"
+            type="password"
             autocomplete="off"
             placeholder="Enter bearer token"
             required
         >
-        <div class="note">Bearer token is hidden while typing.</div>
+        <div class="note">
+            Bearer token is hidden while typing.
+        </div>
     </div>
 
 </div>
@@ -184,47 +182,86 @@ pre {
 
 </form>
 
-<div id="response" class="panel active">
-    <div class="status" id="status">Waiting for request...</div>
+<div id="response" class="panel">
+    <div class="status" id="status">
+        Waiting for request...
+    </div>
+
     <pre id="responseBody">The API response will appear here.</pre>
 </div>
 
-<div id="details" class="panel">
-    <h4>Generated Request Details</h4>
-    <pre id="requestDetails">No request sent yet.</pre>
 </div>
-
 </div>
 
 <script>
+// ======================================
+// SUPABASE CONFIGURATION
+// ======================================
+
+const SUPABASE_URL = "https://lrwuiugcnxxruwpddrma.supabase.co";
+const SUPABASE_KEY = "sb_publishable_4XokKH8p5kH5KCMp8PyhSg_puwfzms1";
+
+const db = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+);
+
+// ======================================
+// LOGIN CHECK
+// ======================================
+
+async function checkLogin() {
+    try {
+        const { data, error } = await db.auth.getSession();
+
+        if (error || !data.session) {
+            window.location.replace("../");
+            return;
+        }
+
+        document.getElementById("authCheck").style.display = "none";
+        document.getElementById("appContent").style.display = "block";
+
+    } catch (error) {
+        document.getElementById("authCheck").textContent =
+            "Unable to verify login. Please refresh the page.";
+    }
+}
+
+checkLogin();
+
+// Redirect if the user signs out while on this page.
+db.auth.onAuthStateChange((event) => {
+    if (event === "SIGNED_OUT") {
+        window.location.replace("../");
+    }
+});
+
+// ======================================
+// API CONFIGURATION
+// ======================================
+
 const API_URL =
     "https://nimcselfserviceapi.verxid.site/users/er-cr-check";
 
 const PREFIX = "NIMCSELF_SERVICE";
-const SUFFIX = "76SJHDYHR64G6RY6EEBUGYRE7W7TWE7Y";
 
-// PIN input: digits only, maximum 11
+// Use a newly rotated signing suffix.
+// Keep the replacement on a backend, not in public JavaScript.
+const SUFFIX = "PASTE_YOUR_ROTATED_SIGNING_SUFFIX_HERE";
+
+// ======================================
+// PIN INPUT VALIDATION
+// ======================================
+
 document.getElementById("pin").addEventListener("input", function() {
     this.value = this.value.replace(/\D/g, "").slice(0, 11);
 });
 
-// Tabs
-document.querySelectorAll(".tab").forEach(button => {
-    button.addEventListener("click", function() {
-        document.querySelectorAll(".tab").forEach(tab =>
-            tab.classList.remove("active")
-        );
+// ======================================
+// TIMESTAMP GENERATION
+// ======================================
 
-        document.querySelectorAll(".panel").forEach(panel =>
-            panel.classList.remove("active")
-        );
-
-        this.classList.add("active");
-        document.getElementById(this.dataset.tab).classList.add("active");
-    });
-});
-
-// Generate timestamp exactly like the supplied Postman script
 function generateTimestamp() {
     const now = new Date();
 
@@ -237,11 +274,14 @@ function generateTimestamp() {
     return `${yyyy}${dd}${MM}${HH}${mm}`;
 }
 
-// SHA-256 using browser Web Crypto
+// ======================================
+// SHA-256 SIGNATURE
+// ======================================
+
 async function generateSignature(input) {
     if (!window.crypto || !window.crypto.subtle) {
         throw new Error(
-            "Web Crypto is unavailable. Open this page through HTTPS or localhost."
+            "Web Crypto is unavailable. Open this page through HTTPS."
         );
     }
 
@@ -257,7 +297,10 @@ async function generateSignature(input) {
         .join("");
 }
 
-// Submit request
+// ======================================
+// SEND REQUEST
+// ======================================
+
 document.getElementById("requestForm").addEventListener(
     "submit",
     async function(event) {
@@ -270,7 +313,6 @@ document.getElementById("requestForm").addEventListener(
     const sendBtn = document.getElementById("sendBtn");
     const status = document.getElementById("status");
     const responseBody = document.getElementById("responseBody");
-    const requestDetails = document.getElementById("requestDetails");
 
     if (!/^\d{11}$/.test(pin)) {
         alert("PIN must contain exactly 11 digits.");
@@ -289,20 +331,16 @@ document.getElementById("requestForm").addEventListener(
 
     try {
 
-        // Request method
         const method = "post";
 
-        // Construct and normalize request body
         const rawBody = JSON.stringify({ pin: pin });
 
         const normalizedBody = JSON.stringify(
             JSON.parse(rawBody)
         );
 
-        // Generate UTC timestamp
         const timestamp = generateTimestamp();
 
-        // Build signature input exactly as supplied
         const signatureInput =
             PREFIX +
             method +
@@ -310,10 +348,8 @@ document.getElementById("requestForm").addEventListener(
             SUFFIX +
             timestamp;
 
-        // Generate SHA-256 signature
         const signature = await generateSignature(signatureInput);
 
-        // Send API request
         const response = await fetch(API_URL, {
             method: "POST",
 
@@ -348,20 +384,13 @@ document.getElementById("requestForm").addEventListener(
         responseBody.textContent =
             formattedResponse || "(Empty response)";
 
-        requestDetails.textContent =
-            "URL: " + API_URL +
-            "\nMethod: POST" +
-            "\nBody: " + normalizedBody +
-            "\nUTC Timestamp: " + timestamp +
-            "\nX-Signature: " + signature;
-
     } catch (error) {
 
         status.textContent = "Request Error";
 
         responseBody.textContent =
             error.message +
-            "\n\nIf this is a browser network error, check whether the API allows CORS requests from this page.";
+            "\n\nCheck your internet connection and API availability.";
 
     } finally {
 
