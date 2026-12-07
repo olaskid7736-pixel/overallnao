@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NIN SME</title>
+<title>PIN SME</title>
 
 <style>
 * { box-sizing: border-box; }
@@ -128,21 +128,21 @@ pre {
 
 <div class="container">
 
-<h2>NIN SME</h2>
-<p>Enter your NIN and bearer token to submit a verification request.</p>
+<h2>PIN SME</h2>
+<p>Enter your PIN and bearer token to submit a verification request.</p>
 
 <form id="requestForm">
 
 <div class="row">
 
     <div class="col">
-        <label for="nin">Input</label>
+        <label for="pin">Input</label>
         <input
-            id="nin"
+            id="pin"
             type="text"
             inputmode="numeric"
             autocomplete="off"
-            placeholder="Enter 11-digit NIN"
+            placeholder="Enter 11-digit PIN"
             maxlength="11"
             pattern="[0-9]{11}"
             required
@@ -192,8 +192,8 @@ const API_URL =
 const PREFIX = "NIMCSELF_SERVICE";
 const SUFFIX = "76SJHDYHR64G6RY6EEBUGYRE7W7TWE7Y";
 
-// NIN input: digits only, maximum 11
-document.getElementById("nin").addEventListener("input", function() {
+// PIN input: digits only, maximum 11
+document.getElementById("pin").addEventListener("input", function() {
     this.value = this.value.replace(/\D/g, "").slice(0, 11);
 });
 
@@ -253,7 +253,7 @@ document.getElementById("requestForm").addEventListener(
 
     event.preventDefault();
 
-    const nin = document.getElementById("nin").value;
+    const pin = document.getElementById("pin").value;
     const bearer = document.getElementById("br").value.trim();
 
     const sendBtn = document.getElementById("sendBtn");
@@ -261,8 +261,8 @@ document.getElementById("requestForm").addEventListener(
     const responseBody = document.getElementById("responseBody");
     const requestDetails = document.getElementById("requestDetails");
 
-    if (!/^\d{11}$/.test(nin)) {
-        alert("NIN must contain exactly 11 digits.");
+    if (!/^\d{11}$/.test(pin)) {
+        alert("PIN must contain exactly 11 digits.");
         return;
     }
 
@@ -282,7 +282,7 @@ document.getElementById("requestForm").addEventListener(
         const method = "post";
 
         // Construct and normalize request body
-        const rawBody = JSON.stringify({ nin: nin });
+        const rawBody = JSON.stringify({ pin: pin });
 
         const normalizedBody = JSON.stringify(
             JSON.parse(rawBody)
